@@ -20,7 +20,10 @@ schema and customizations when one of the following conditions applies:
 - the file path matches the pattern `*/*dracor/tei/*`, i.e. the file is located
   in a `tei` directory inside a directory with a name ending in "dracor" (e.g.
   "engdracor").
-- the root element is `dracorCorpus` for corpus.xml files
+- the file is a corpus.xml file, i.e. its root element is `dracorCorpus`, or it
+  is located at `*/*dracor/corpus.xml` and its root element is `teiHeader` (or
+  the deprecated `teiCorpus`, which can be converted with the "Schema
+  migration" scenarios)
 
 ## Development setup
 
