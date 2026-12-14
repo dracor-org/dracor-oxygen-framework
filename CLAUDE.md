@@ -25,6 +25,7 @@ This repository is an [Oxygen XML Editor](https://www.oxygenxml.com/) framework 
 - root `<TEI>` with `@type="dracor"`
 - file path matches `*/*dracor/tei/*` (e.g. `engdracor/tei/foo.xml`)
 - root element is `<dracorCorpus>` (for `corpus.xml` catalog files)
+- root element is `<teiHeader>` (the `corpus.xml` root since DraCor schema 1.7.0) or the deprecated `<teiCorpus>`, and the file path matches `*/*dracor/corpus.xml`. The path restriction keeps standalone TEI headers and non-DraCor `corpus.xml` files (e.g. EcoCor, ELTeC) out.
 
 When editing detection rules, update all three places consistently: the framework file, the README, and any templates.
 
