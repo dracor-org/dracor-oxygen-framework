@@ -1,4 +1,16 @@
-name: Generate release assets
+name: Release
+
+# Two ways in:
+#   * Run this workflow manually ("Run workflow" on main). It reads the
+#     version from updateSite.xml, creates the tag and GitHub Release, and
+#     then builds and publishes as below. This is the normal path after
+#     merging an "Update dracor-schema" pull request.
+#   * Publish a GitHub Release by hand. The same build and publish steps run
+#     for its tag.
+#
+# A release created with GITHUB_TOKEN does not trigger `release: published`
+# workflows, so the manual path does its building in this same run instead
+# of relying on that event.
 
 on:
   workflow_dispatch:
@@ -6,12 +18,57 @@ on:
     types: [published]
 
 jobs:
-  release_assets:
+  version:
     runs-on: ubuntu-latest
-    if: github.event.release.tag_name
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check updateSite.xml
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION=$(sed -n 's|.*<xt:version>\(.*\)</xt:version>.*|\1|p' updateSite.xml)
+          if [ -z "$VERSION" ]; then
+            echo "No <xt:version> found in updateSite.xml." >&2
+            exit 1
+          fi
+          if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "$VERSION" ]; then
+            echo "Release tag $RELEASE_TAG does not match <xt:version> $VERSION in updateSite.xml." >&2
+            exit 1
+          fi
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${VERSION}/dracor-oxygen-framework-${VERSION}.zip"
+          if ! grep -qF "<xt:location href=\"$URL\"/>" updateSite.xml; then
+            echo "<xt:location> in updateSite.xml does not point at $URL." >&2
+            exit 1
+          fi
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists; bump the version in updateSite.xml first." >&2
+            exit 1
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+
+  release_assets:
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.version.outputs.tag }}
           submodules: recursive
 
       - name: Set up Java
@@ -24,19 +81,22 @@ jobs:
         run: ./build
 
       - name: Upload ZIP archive
-        uses: actions/upload-release-asset@e8f9f06c4b078e705bd2ea027f0926603fc9b4d5 # v1.0.2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./dracor.zip
-          asset_name: dracor-oxygen-framework-${{ github.event.release.tag_name }}.zip
-          asset_content_type: application/zip
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          ZIP="dracor-oxygen-framework-$TAG.zip"
+          mv dracor.zip "$ZIP"
+          gh release upload "$TAG" "$ZIP" --clobber
 
+  # The update site is published only once the ZIP it points at exists.
   build:
+    needs: [version, release_assets]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.tag }}
 
       - name: Create dist
         run: |

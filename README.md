@@ -59,22 +59,30 @@ Then in Oxygen add the folder as a framework location:
 
 ## Release process
 
-To cut a release against a new dracor-schema version:
+When dracor-schema publishes a stable release, the
+[`update-schema.yml`](.github/workflows/update-schema.yml) workflow opens a
+pull request that moves the `schema` submodule to the new tag, regenerates the
+framework files with `./build`, and bumps the minor version in
+`updateSite.xml`. It also runs weekly and can be started by hand from the
+Actions tab, in case a notification was missed.
 
-1. Bump the submodule to the target tag:
-   ```sh
-   cd schema
-   git fetch --tags
-   git checkout 1.6.0   # or whatever tag
-   cd ..
-   git add schema
-   ```
-2. Bump the schema version referenced in the validation scenario in
-   `dracor/dracor.framework` (search for the current version string, e.g.
-   `1.5.1`).
-3. Bump the framework version in `updateSite.xml`, commit, tag, and
-   publish a GitHub release.
+To publish a release:
 
-The [`release.yml`](.github/workflows/release.yml) workflow runs `./build`
-and uploads the resulting `dracor.zip` as the release asset. The Pages deploy
-job publishes the update site.
+1. Merge the pull request (or, for a release without a schema update, bump
+   `<xt:version>` and the download URL in `updateSite.xml` on `main`).
+2. Run the [Release](.github/workflows/release.yml) workflow on `main`. It
+   creates the tag and GitHub Release from the version in `updateSite.xml`,
+   runs `./build`, uploads the resulting ZIP as the release asset, and
+   publishes the update site to GitHub Pages.
+
+Publishing a GitHub Release by hand still works too; its tag must match the
+version in `updateSite.xml`.
+
+To update the schema locally instead, move the submodule and rebuild:
+
+```sh
+git -C schema fetch --tags
+git -C schema checkout 1.6.0   # or whatever tag
+git add schema                 # ./build resets the submodule to the index
+./build
+```
