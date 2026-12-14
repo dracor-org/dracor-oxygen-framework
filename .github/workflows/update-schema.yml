@@ -1,0 +1,112 @@
+name: Update dracor-schema
+
+# Opens a pull request that moves the schema submodule to the latest stable
+# dracor-schema release, regenerates the derived framework files with
+# ./build, and bumps the minor version in updateSite.xml. After merging it,
+# run the Release workflow to publish.
+#
+# dracor-schema's release workflow sends the repository_dispatch. If it was
+# missed (e.g. a prerelease later marked as stable), run this by hand.
+
+on:
+  repository_dispatch:
+    types: [dracor-schema-released]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: Check for a new schema release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAYLOAD_TAG: ${{ github.event.client_payload.tag }}
+        run: |
+          # `gh release view` without a tag returns the latest stable release.
+          LATEST=${PAYLOAD_TAG:-$(gh release view -R dracor-org/dracor-schema --json tagName -q .tagName)}
+          git -C schema fetch --tags --quiet
+          CURRENT=$(git -C schema describe --tags --exact-match 2>/dev/null || git -C schema rev-parse --short HEAD)
+          echo "Current: $CURRENT, latest: $LATEST"
+          if [ "$CURRENT" = "$LATEST" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "changed=true"
+              echo "current=$CURRENT"
+              echo "latest=$LATEST"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Move the submodule
+        if: steps.check.outputs.changed == 'true'
+        env:
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          git -C schema checkout --quiet "refs/tags/$LATEST"
+          # ./build runs `git submodule update`, which resets the submodule to
+          # the commit in the index, so stage the new commit first.
+          git add schema
+
+      - name: Set up Java
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/setup-java@v5.6.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build framework
+        if: steps.check.outputs.changed == 'true'
+        run: ./build
+
+      - name: Bump version in updateSite.xml
+        id: bump
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          OLD=$(sed -n 's|.*<xt:version>\(.*\)</xt:version>.*|\1|p' updateSite.xml)
+          IFS=. read -r MAJOR MINOR _ <<< "$OLD"
+          NEW="${MAJOR}.$((MINOR + 1)).0"
+          sed -i -e "s|<xt:version>$OLD</xt:version>|<xt:version>$NEW</xt:version>|" \
+            -e "s|/releases/download/$OLD/dracor-oxygen-framework-$OLD.zip|/releases/download/$NEW/dracor-oxygen-framework-$NEW.zip|" \
+            updateSite.xml
+          if [ "$(grep -c "$NEW" updateSite.xml)" -ne 2 ]; then
+            echo "Could not bump both <xt:version> and <xt:location> from $OLD to $NEW." >&2
+            exit 1
+          fi
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+
+      - name: Write pull request body
+        if: steps.check.outputs.changed == 'true'
+        env:
+          CURRENT: ${{ steps.check.outputs.current }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          cat > "$RUNNER_TEMP/pr-body.md" <<EOF
+          Moves the schema submodule from dracor-schema $CURRENT to
+          [$LATEST](https://github.com/dracor-org/dracor-schema/releases/tag/$LATEST),
+          regenerates the framework files with \`./build\`, and bumps the
+          framework version to $VERSION.
+
+          After merging, run the
+          [Release workflow](https://github.com/$GITHUB_REPOSITORY/actions/workflows/release.yml)
+          on \`main\` to publish $VERSION.
+          EOF
+
+      - name: Open pull request
+        if: steps.check.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          branch: automation/update-schema
+          title: "Update dracor-schema to ${{ steps.check.outputs.latest }}"
+          body-path: ${{ runner.temp }}/pr-body.md
+          commit-message: "Update dracor-schema to ${{ steps.check.outputs.latest }}"
+          delete-branch: true
