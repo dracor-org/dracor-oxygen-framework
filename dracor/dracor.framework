@@ -2362,7 +2362,7 @@
 									</serializableOrderedMap>
 								</field>
 								<field name="name">
-									<String>Schema migration 006: Transform teiCorpus to dracorCorpus</String>
+									<String>Schema migration 006: Transform teiCorpus or dracorCorpus to teiHeader as root of corpus.xml</String>
 								</field>
 								<field name="baseURL">
 									<String></String>
