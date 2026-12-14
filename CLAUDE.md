@@ -30,7 +30,7 @@ When editing detection rules, update all three places consistently: the framewor
 
 ## Release process
 
-New dracor-schema releases arrive as pull requests from [update-schema.yml](.github/workflows/update-schema.yml) (triggered by a `repository_dispatch` from dracor-schema, weekly, or by hand). They move the submodule, run `./build`, and bump the minor version in `updateSite.xml`.
+New dracor-schema releases arrive as pull requests from [update-schema.yml](.github/workflows/update-schema.yml) (triggered by a `repository_dispatch` from dracor-schema, or by hand). They move the submodule, run `./build`, and bump the minor version in `updateSite.xml`.
 
 1. Merge that PR, or for other releases update `<xt:version>` and the download URL tag in [updateSite.xml](updateSite.xml) yourself (commit style: bare version like `1.1.1`).
 2. Run the Release workflow ([release.yml](.github/workflows/release.yml)) on `main`. It creates the tag and GitHub Release from `updateSite.xml`, builds and uploads the zip, and then updates Pages. A hand-published GitHub Release also works if its tag matches `<xt:version>`.

@@ -63,8 +63,8 @@ When dracor-schema publishes a stable release, the
 [`update-schema.yml`](.github/workflows/update-schema.yml) workflow opens a
 pull request that moves the `schema` submodule to the new tag, regenerates the
 framework files with `./build`, and bumps the minor version in
-`updateSite.xml`. It also runs weekly and can be started by hand from the
-Actions tab, in case a notification was missed.
+`updateSite.xml`. If a notification was missed, start it by hand from the
+Actions tab.
 
 To publish a release:
 

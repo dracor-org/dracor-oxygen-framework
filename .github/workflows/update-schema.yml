@@ -5,14 +5,12 @@ name: Update dracor-schema
 # ./build, and bumps the minor version in updateSite.xml. After merging it,
 # run the Release workflow to publish.
 #
-# dracor-schema's release workflow sends the repository_dispatch; the weekly
-# schedule catches anything that was missed.
+# dracor-schema's release workflow sends the repository_dispatch. If it was
+# missed (e.g. a prerelease later marked as stable), run this by hand.
 
 on:
   repository_dispatch:
     types: [dracor-schema-released]
-  schedule:
-    - cron: "37 6 * * 1"
   workflow_dispatch:
 
 permissions:
